@@ -281,8 +281,9 @@ function frameExtras() {
   return '<style>html,body{overflow:hidden!important;height:auto!important}:root{padding:0!important;background:transparent}header.band{padding-top:' + (top + 24) + 'px!important}footer.band{padding-bottom:' + (gap + 110) + 'px!important}html{-webkit-text-size-adjust:100%}</style>' +
     '<script>document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");if(a){a.target="_blank";a.rel="noopener"}},true);' +
     'function bg(el){while(el){var c=getComputedStyle(el).backgroundColor;if(c&&c!=="transparent"&&!/rgba\\([^)]*,\\s*0\\)/.test(c))return c;el=el.parentElement}return ""}' +
-    'function h(){var b=document.body;parent.postMessage({briefHeight:Math.max(document.documentElement.scrollHeight,b?b.scrollHeight:0),top:bg(document.querySelector("header")||(b&&b.firstElementChild)),bottom:bg(document.querySelector("footer")||(b&&b.lastElementChild))},"*")}' +
-    'addEventListener("load",h);if(window.ResizeObserver)new ResizeObserver(h).observe(document.documentElement);if(document.fonts)document.fonts.ready.then(h);setTimeout(h,300);setTimeout(h,1500);<\/script>';
+    'function h(){var b=document.body;parent.postMessage({briefHeight:Math.ceil(Math.max(document.documentElement.getBoundingClientRect().height,b?b.offsetHeight:0)),top:bg(document.querySelector("header")||(b&&b.firstElementChild)),bottom:bg(document.querySelector("footer")||(b&&b.lastElementChild))},"*")}' +
+    'addEventListener("load",h);if(window.ResizeObserver)new ResizeObserver(h).observe(document.documentElement);if(document.fonts)document.fonts.ready.then(h);setTimeout(h,300);setTimeout(h,1500);' +
+    'var RV=(' + revealKit.toString() + ')(window,document);addEventListener("load",function(){requestAnimationFrame(function(){RV.play(document.body)})});addEventListener("message",function(e){if(e.data&&e.data.reveal)RV.play(document.body)});<\/script>';
 }
 async function renderBrief(k) {
   const pg = page(k), frame = pg.querySelector('iframe'), st = pg.querySelector('.state');
@@ -368,6 +369,63 @@ function renderVerse() {
 }
 $('homebtn').addEventListener('click', () => go('today'));
 // Verse hero: dot grid centered on the screen, cross drawn on the grid, and each heartbeat pushes the grid outward.
+// Text reveal, matching the portfolio: headings come in word by word (rise 28px, blur 10px to sharp),
+// other text fades up as it scrolls into view. Shared with the brief pages, which get a copy of this function.
+function revealKit(W, D) {
+  var still = W.matchMedia && W.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var css = D.createElement('style'); css.textContent = '.rv-w{display:inline-block}.rv-wait{opacity:0!important}'; D.head.appendChild(css);
+  var EASE = 'cubic-bezier(.22,1,.36,1)', WORDS = 'h1,h2,.say', SKIP = 'canvas,script,style,svg,iframe,.cross,.wxart', io = null;
+  function split(el) {
+    if (el.querySelector('.rv-w')) return;
+    var tw = D.createTreeWalker(el, 4), nodes = []; while (tw.nextNode()) nodes.push(tw.currentNode);
+    nodes.forEach(function (t) {
+      if (!t.nodeValue.trim()) return; var f = D.createDocumentFragment();
+      t.nodeValue.split(/(\s+)/).forEach(function (part) {
+        if (!part) return;
+        if (/^\s+$/.test(part)) f.appendChild(D.createTextNode(part));
+        else { var sp = D.createElement('span'); sp.className = 'rv-w'; sp.textContent = part; f.appendChild(sp); }
+      });
+      t.parentNode.replaceChild(f, t);
+    });
+  }
+  function collect(el, out) {
+    Array.prototype.forEach.call(el.children, function (c) {
+      if (c.matches(SKIP) || !c.getClientRects().length) return;
+      if (c.matches(WORDS)) out.push([c, 'w']);
+      else if (c.matches('ul,ol')) Array.prototype.forEach.call(c.children, function (li) { out.push([li, 'b']); });
+      else if (c.querySelector(WORDS)) collect(c, out);
+      else out.push([c, 'b']);
+    });
+  }
+  function run(el, kind, delay) {
+    el.classList.remove('rv-wait');
+    if (kind === 'w') Array.prototype.forEach.call(el.querySelectorAll('.rv-w'), function (w, i) {
+      w.animate([{ opacity: 0, transform: 'translateY(28px)', filter: 'blur(10px)' }, { opacity: 1, transform: 'none', filter: 'blur(0px)' }],
+        { duration: 900, delay: delay + 60 + i * 50, easing: EASE, fill: 'backwards' });
+    });
+    else el.animate([{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { duration: 900, delay: delay + 150, easing: EASE, fill: 'backwards' });
+  }
+  function play(root) {
+    if (still || !root || !W.IntersectionObserver) return;
+    if (io) io.disconnect();
+    var wraps = root.querySelectorAll('.wrap'), items = [];
+    if (wraps.length) Array.prototype.forEach.call(wraps, function (w) { collect(w, items); }); else collect(root, items);
+    var kinds = new Map();
+    items.forEach(function (it) {
+      if (it[1] === 'w') split(it[0]);
+      it[0].getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); });
+      it[0].classList.add('rv-wait'); kinds.set(it[0], it[1]);
+    });
+    io = new W.IntersectionObserver(function (es) {
+      es.filter(function (e) { return e.isIntersecting; })
+        .sort(function (a, b) { return a.boundingClientRect.top - b.boundingClientRect.top; })
+        .forEach(function (e, i) { io.unobserve(e.target); run(e.target, kinds.get(e.target), i * 90); });
+    }, { threshold: 0.1 });
+    items.forEach(function (it) { io.observe(it[0]); });
+  }
+  return { play: play };
+}
+const RV = revealKit(window, document);
 const VG = (() => {
   const G = 26, cv = $('vgrid'), ctx = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let W = 0, H = 0, cx = 0, cy = 0, ox = 0, oy = 0, raf = 0, t0 = 0;
@@ -628,6 +686,7 @@ async function go(k, opts = {}) {
   if (k === 'verse') { renderVerse(); VG.start(); } else VG.stop();
   setMini(false); placeLens(!!prev && !opts.instant);
   if (k === 'today') await renderToday(); else if (k !== 'verse') await renderBrief(k);
+  if (k === 'today' || k === 'verse') RV.play(page(k)); else { const f = page(k).querySelector('iframe'); if (f && f.contentWindow) f.contentWindow.postMessage({ reveal: 1 }, '*'); }
   if (current !== k) return; // another tab was picked meanwhile
   if (k !== 'today' && cache[k]) { store.set('seen-' + k, cache[k].env.updated); markDots(); }
   if (busy) { busy.forEach(a => a.cancel()); busy = null; settle(); }
