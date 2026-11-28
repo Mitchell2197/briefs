@@ -373,7 +373,7 @@ $('homebtn').addEventListener('click', () => go('today'));
 // other text fades up as it scrolls into view. Shared with the brief pages, which get a copy of this function.
 function revealKit(W, D) {
   var still = W.matchMedia && W.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var css = D.createElement('style'); css.textContent = '.rv-w{display:inline-block}.rv-wait{opacity:0!important}'; D.head.appendChild(css);
+  var css = D.createElement('style'); css.textContent = '.rv-w{display:inline-block;padding:.25em .12em .3em;margin:-.25em -.12em -.3em}.rv-wait{opacity:0!important}'; D.head.appendChild(css);
   var EASE = 'cubic-bezier(.22,1,.36,1)', WORDS = 'h1,h2,.say', SKIP = 'canvas,script,style,svg,iframe,.cross,.wxart', io = null;
   function split(el) {
     if (el.querySelector('.rv-w')) return;
