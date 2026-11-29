@@ -304,7 +304,8 @@ async function renderBrief(k) {
   if (rendered[k] === c.env.updated) return;
   try {
     const data = await dataFor(k);
-    const checks = k === 'gym' ? '<script>window.__gymChecks=' + (store.get('gymChecks:' + c.env.updated) || '{}').replace(/</g, '') + '<\/script>' : '';
+    const checks = k === 'gym' ? '<script>window.__gymChecks=' + (store.get('gymChecks:' + c.env.updated) || '{}').replace(/</g, '') +
+      ';window.__gymHistory=' + (store.get('gymHistory') || '[]').replace(/</g, '') + ';window.__gymId=' + JSON.stringify(c.env.updated) + '<\/script>' : '';
     frame.srcdoc = (await getTpl(k)).replace('<!--BRIEF-DATA-->', frameExtras() + checks +
       '<script type="application/json" id="brief">' + JSON.stringify(data).replace(/</g, '\\u003c') + '<\/script>');
     frame.hidden = false; st.hidden = true; rendered[k] = c.env.updated;
@@ -716,7 +717,16 @@ addEventListener('message', e => {
   if (e.data && e.data.gymChecks && cache.gym && e.source === page('gym').querySelector('iframe').contentWindow) {
     const key = 'gymChecks:' + cache.gym.env.updated;
     try { for (let i = localStorage.length - 1; i >= 0; i--) { const n = localStorage.key(i); if (n.startsWith('gymChecks:') && n !== key) localStorage.removeItem(n); } } catch {}
-    store.set(key, JSON.stringify(e.data.gymChecks).slice(0, 4000)); return;
+    store.set(key, JSON.stringify(e.data.gymChecks).slice(0, 4000));
+    const log = e.data.gymLog;
+    if (log && typeof log.id === 'string' && /^\d{4}-\d\d-\d\d$/.test(log.day)) {
+      let h; try { h = JSON.parse(store.get('gymHistory') || '[]'); } catch { h = []; }
+      h = h.filter(x => x.id !== log.id);
+      if (log.done > 0) h.push({ id: log.id, day: log.day, session: String(log.session || '').slice(0, 80), done: +log.done || 0, total: +log.total || 0,
+        ex: (Array.isArray(log.ex) ? log.ex : []).slice(0, 20).map(x => [String(x[0]).slice(0, 60), +x[1] || 0, +x[2] || 0]) });
+      h.sort((a, b) => a.day < b.day ? 1 : -1); store.set('gymHistory', JSON.stringify(h.slice(0, 365)));
+    }
+    return;
   }
   if (!e.data || typeof e.data.briefHeight !== 'number') return;
   for (const k of KINDS) {
