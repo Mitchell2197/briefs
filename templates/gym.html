@@ -59,6 +59,17 @@ ol{list-style:none;margin:0;padding:0}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:24px;align-items:flex-end}
 .base{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-top:1px solid var(--hair-d);margin-top:32px;padding-top:20px;font-weight:700;color:rgba(247,245,240,.6)}
 .sdg{color:var(--gold);letter-spacing:.12em}
+.prog{display:flex;align-items:center;gap:14px;margin:0 0 14px}
+.prog .bar{flex:1;height:6px;border-radius:99px;background:var(--hair)}
+.prog .bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--gold);transition:width .4s cubic-bezier(.22,1,.36,1)}
+.prog span{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.prog.all span{color:var(--green)}.prog.all .bar i{background:var(--green)}
+.sets{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+.set{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--gold);background:transparent;color:var(--ink);font:700 13px/1 Inter,sans-serif;font-variant-numeric:tabular-nums;display:grid;place-items:center;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .2s,color .2s,transform .15s}
+.set:active{transform:scale(.9)}
+.set.on{background:var(--gold);color:var(--bg)}
+.row.done .num{color:var(--green)}
+.row.done .ex,.row.done .sr b{color:var(--soft);text-decoration:line-through;text-decoration-thickness:1.5px}
 @media(max-width:700px){.box{padding:4px 18px}.row{grid-template-columns:2em minmax(0,1fr)}.sr{grid-column:2;text-align:left;display:flex;gap:10px;align-items:baseline}.sr b{display:inline}.steps li{grid-template-columns:minmax(0,1fr);gap:0}}
 </style>
 
@@ -77,6 +88,7 @@ ol{list-style:none;margin:0;padding:0}
 
 <section class="band light" id="s-plan" style="padding-top:0"><div class="wrap">
   <h2>The <span class="g">plan.</span><small id="plansub"></small></h2>
+  <div class="prog" id="prog"><div class="bar"><i></i></div><span></span></div>
   <div class="box" id="plan"></div>
 </div></section>
 
@@ -105,6 +117,25 @@ $('date').textContent=B.date||'';
 const hl=B.headline||'',ac=B.accent||'',ix=ac?hl.indexOf(ac):-1;
 $('headline').innerHTML=ix>=0?e(hl.slice(0,ix))+'<span class="g">'+e(ac)+'</span>'+e(hl.slice(ix+ac.length)):e(hl);
 const P=B.plan||[];
+// Set check-offs: tap a set when it's done. Progress is kept by the app until the next gym brief arrives.
+function nSets(sr){const m=String(sr||'').match(/^\s*(\d+)\s*[x×]/i);return m?Math.min(10,Math.max(1,+m[1])):1;}
+function setupChecks(){
+  const st=(window.__gymChecks&&typeof window.__gymChecks==='object')?window.__gymChecks:{};
+  const rows=[...document.querySelectorAll('#plan .row')];
+  function paint(){
+    let done=0,total=0;
+    rows.forEach(r=>{const g=r.querySelector('.sets'),b=[...g.children],i=g.dataset.i,a=st[i]||[];
+      b.forEach((x,k)=>{x.classList.toggle('on',!!a[k]);x.setAttribute('aria-pressed',a[k]?'true':'false');});
+      const n=b.filter(x=>x.classList.contains('on')).length;done+=n;total+=b.length;
+      r.classList.toggle('done',n===b.length);r.querySelector('.num').textContent=n===b.length?'✓':(+i+1);});
+    const pr=$('prog');pr.querySelector('i').style.width=(total?done/total*100:0)+'%';
+    pr.querySelector('span').textContent=done===total?'Workout complete.':done+' of '+total+' sets';pr.classList.toggle('all',done===total);
+  }
+  document.getElementById('plan').addEventListener('click',ev=>{const x=ev.target.closest('.set');if(!x)return;
+    const g=x.parentElement,i=g.dataset.i,k=[...g.children].indexOf(x);(st[i]=st[i]||[])[k]=!(st[i]||[])[k];
+    paint();try{parent.postMessage({gymChecks:st},'*');}catch(_){} });
+  paint();
+}
 const rest=!!B.rest;
 $('sess').textContent=rest?'Rest day':(B.session||'');
 const chips=[];
@@ -114,10 +145,11 @@ if(!chips.length)$('chips').remove();
 $('focus').innerHTML=rest?`<b>Recover.</b>${e(B.note||'No workout on the calendar today.')}`:(B.focus?`<b>${e(B.focus)}</b>${B.note?e(B.note):''}`:'');
 if(!$('focus').innerHTML)$('focus').remove();
 $('flag').hidden=rest||!B.suggested;
-if(rest||!P.length){$('s-plan').remove();$('s-how').remove();}
+if(rest||!P.length){$('s-plan').remove();$('prog')&&$('prog').remove();$('s-how').remove();}
 else{
   $('plansub').textContent='Sets x reps, rest between sets, and cues.';
-  $('plan').innerHTML=P.map((p,i)=>`<div class="row"><div class="num">${i+1}</div><div><div class="ex">${e(p.ex)}</div>${p.note?`<div class="nt">${e(p.note)}</div>`:''}</div><div class="sr"><b>${e(p.sr)}</b><span>Rest ${e(p.rest)}</span></div></div>`).join('');
+  $('plan').innerHTML=P.map((p,i)=>`<div class="row"><div class="num">${i+1}</div><div><div class="ex">${e(p.ex)}</div>${p.note?`<div class="nt">${e(p.note)}</div>`:''}</div><div class="sr"><b>${e(p.sr)}</b><span>Rest ${e(p.rest)}</span></div><div class="sets" data-i="${i}">${Array.from({length:nSets(p.sr)},(_,k)=>`<button class="set" type="button" aria-label="${e(p.ex)}, set ${k+1}">${k+1}</button>`).join('')}</div></div>`).join('');
+  setupChecks();
   const H=P.filter(p=>(p.how||[]).length);
   $('how').innerHTML=P.map((p,i)=>(p.how||[]).length?`<li class="it"><div class="num">${i+1}</div><div><div class="ex">${e(p.ex)}</div><ul class="steps">${p.how.map(s=>`<li class="${/avoid|mistake/i.test(s.k||'')?'avoid':''}"><span class="k">${e(s.k)}</span><span>${e(s.t)}</span></li>`).join('')}</ul></div></li>`:'').join('');
   if(!H.length)$('s-how').remove();
