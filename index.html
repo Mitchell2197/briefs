@@ -502,15 +502,15 @@ const WX = (() => {
     const dpr = Math.min(2, devicePixelRatio || 1), W = page.clientWidth, H = page.scrollHeight;
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     region = { r0, r1, cols, mid: Math.floor(cols / 2), midR: Math.round((r0 + r1) / 2) };
-    const { mid, midR } = region, R = Math.max(2, Math.min(3, Math.floor((r1 - r0) / 2) - 1));
+    const { mid, midR } = region, R = Math.min(2, Math.max(1.6, Math.floor((r1 - r0) / 2) - 1));
     const sun = (c, r) => shapes.push(shape({ cx: G(c), cy: G(r), rx: R, ry: R, n: 8, col: GOLD, hub: true, spin: .16, drift: 0, period: 1, kind: 'sun' }));
-    const cloud = (c, r, w, drift, period, col = GREEN) => shapes.push(shape({ cx: G(c), cy: G(r), rx: w, ry: 1.25, n: 9, col, hub: false, spin: 0, drift, period, kind: 'cloud' }));
+    const cloud = (c, r, w, drift, period, col = GREEN) => shapes.push(shape({ cx: G(c), cy: G(r), rx: w, ry: 1, n: 8, col, hub: false, spin: 0, drift, period, kind: 'cloud' }));
     if (kind === 'sun') sun(mid, midR);
-    if (kind === 'partly') { sun(mid - 2, midR); cloud(mid + 2, midR + 1, 3.2, 1.5, 9); }
-    if (kind === 'cloud') { cloud(mid - 2, midR - 1, 3.4, 2, 10); cloud(mid + 2, midR + 2, 2.6, 2, 13); }
-    if (kind === 'rain' || kind === 'storm' || kind === 'cold') { cloud(mid, r0 + 2, 3.6, 1, 12); }
-    if (kind === 'rain' || kind === 'storm') for (let c = -3; c <= 3; c++) fx.push({ t: 'drop', c: mid + c, ph: ((c + 7) * 0.37) % 1, speed: kind === 'storm' ? 1.1 : 1.4 });
-    if (kind === 'cold') for (let c = -3; c <= 3; c++) fx.push({ t: 'snow', c: mid + c, ph: ((c + 7) * 0.29) % 1, speed: 3.6 });
+    if (kind === 'partly') { sun(mid - 3, midR - 1); cloud(mid + 2, midR + 1, 2.2, .6, 9); }
+    if (kind === 'cloud') { cloud(mid - 2, midR - 1, 2.2, 1.2, 10); cloud(mid + 2, midR + 2, 1.8, 1.2, 13); }
+    if (kind === 'rain' || kind === 'storm' || kind === 'cold') { cloud(mid, r0 + 2, 2.6, .6, 12); }
+    if (kind === 'rain' || kind === 'storm') for (let c = -2; c <= 2; c++) fx.push({ t: 'drop', c: mid + c, ph: ((c + 7) * 0.37) % 1, speed: kind === 'storm' ? 1.1 : 1.4 });
+    if (kind === 'cold') for (let c = -2; c <= 2; c++) fx.push({ t: 'snow', c: mid + c, ph: ((c + 7) * 0.29) % 1, speed: 3.6 });
     if (kind === 'storm') fx.push({ t: 'bolt', c: mid, every: 4.2 });
     if (kind === 'sun') fx.push({ t: 'ripple', c: mid, r: midR, every: 3.2 });
     if (shapes.length > 1) fx.push({ t: 'signal', a: shapes[0], b: shapes[1], every: 5.5 });
