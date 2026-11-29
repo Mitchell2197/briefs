@@ -90,6 +90,9 @@ ol{list-style:none;margin:0;padding:0}
 .hrow li b{color:var(--ink);font-weight:400}
 .hrow li.ok b{text-decoration:line-through;text-decoration-color:var(--green)}
 .hrow li span{font-variant-numeric:tabular-nums;white-space:nowrap}
+.hcap{font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);padding:18px 0 6px}
+.hin{border-left:2px solid var(--hair);padding-left:14px;margin:0 0 12px}
+.hin .hrow:first-child{border-top:0}
 .hempty{padding:16px 0;color:var(--soft)}
 @media(max-width:700px){#hist{padding:0 18px 8px}.htog{padding:16px 18px}.box{padding:4px 18px}.row{grid-template-columns:2em minmax(0,1fr)}.sr{grid-column:2;text-align:left;display:flex;gap:10px;align-items:baseline}.sr b{display:inline}.steps li{grid-template-columns:minmax(0,1fr);gap:0}}
 </style>
@@ -150,15 +153,29 @@ const HIST=Array.isArray(window.__gymHistory)?window.__gymHistory:[];
 const ID=window.__gymId||'';
 const dayOf=id=>{const d=new Date(id);return isNaN(d)?'':d.toLocaleDateString('en-CA');};
 const label=day=>{const d=new Date(day+'T12:00:00');return isNaN(d)?day:d.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'});};
+const iso=d=>d.toLocaleDateString('en-CA');
+const wkOf=day=>{const d=new Date(day+'T12:00:00');d.setDate(d.getDate()-d.getDay());return iso(d);};
+const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function bar(done,total){const full=total&&done===total;return `<span class="hn${full?' full':''}">${done}/${total} sets</span>`;}
+function barLine(done,total){const full=total&&done===total;return `<span class="hb"><i class="${full?'full':''}" style="width:${total?done/total*100:0}%"></i></span>`;}
+function dayRow(h){return `<details class="hrow"><summary><span class="hd">${h.id===ID?'Today':e(label(h.day))}</span>${bar(h.done,h.total)}<span class="hs">${e(h.session||'Workout')}</span>${barLine(h.done,h.total)}</summary>
+  <ul>${(h.ex||[]).map(x=>`<li class="${x[1]===x[2]?'ok':''}"><b>${e(x[0])}</b><span>${x[1]}/${x[2]}</span></li>`).join('')}</ul></details>`;}
+// A summary row for a week, month or year; tap to open what's inside it.
+function sumRow(title,list,inner){const d=list.reduce((a,h)=>a+h.done,0),t=list.reduce((a,h)=>a+h.total,0),full=list.filter(h=>h.done===h.total).length;
+  return `<details class="hrow grp"><summary><span class="hd">${e(title)}</span>${bar(d,t)}<span class="hs">${list.length} workout${list.length>1?'s':''}${full?` · ${full} finished`:''}</span>${barLine(d,t)}</summary><div class="hin">${inner}</div></details>`;}
+function group(list,keyFn){const m=new Map();list.forEach(h=>{const k=keyFn(h);if(!m.has(k))m.set(k,[]);m.get(k).push(h);});return [...m.entries()].sort((a,b)=>a[0]<b[0]?1:-1);}
+const weekRows=list=>group(list,h=>wkOf(h.day)).map(([k,l])=>sumRow('Week of '+new Date(k+'T12:00:00').toLocaleDateString([], {month:'short',day:'numeric'}),l,l.map(dayRow).join(''))).join('');
+const monthRows=list=>group(list,h=>h.day.slice(0,7)).map(([k,l])=>sumRow(MON[+k.slice(5,7)-1]+(k.slice(0,4)===String(new Date().getFullYear())?'':' '+k.slice(0,4)),l,weekRows(l))).join('');
 function renderHist(){
   const all=[...(LIVE&&LIVE.done?[LIVE]:[]),...HIST.filter(h=>h.id!==ID)].sort((a,b)=>a.day<b.day?1:-1);
-  const wk=new Date();wk.setDate(wk.getDate()-6);const wkDay=wk.toLocaleDateString('en-CA');
-  const thisWeek=all.filter(h=>h.day>=wkDay).length;
-  $('hsum').textContent=all.length?`${all.length} workout${all.length>1?'s':''} logged · ${thisWeek} in the last 7 days`:'Check off sets above and each workout is logged here.';
+  const now=new Date(),wk=wkOf(iso(now)),ym=iso(now).slice(0,7),yr=ym.slice(0,4);
+  const thisWeek=all.filter(h=>h.day>=wk),rest=all.filter(h=>h.day<wk);
+  const thisMonth=rest.filter(h=>h.day.slice(0,7)===ym),thisYear=rest.filter(h=>h.day.slice(0,7)!==ym&&h.day.slice(0,4)===yr),older=rest.filter(h=>h.day.slice(0,4)<yr);
+  $('hsum').textContent=all.length?`${all.length} workout${all.length>1?'s':''} logged · ${thisWeek.length} this week`:'Check off sets above and each workout is logged here.';
   $('htog').hidden=!all.length;
-  $('hist').innerHTML=all.map(h=>{const full=h.done===h.total,pct=h.total?h.done/h.total*100:0;
-    return `<details class="hrow"><summary><span class="hd">${h.id===ID?'Today':e(label(h.day))}</span><span class="hn${full?' full':''}">${h.done}/${h.total} sets</span><span class="hs">${e(h.session||'Workout')}</span><span class="hb"><i class="${full?'full':''}" style="width:${pct}%"></i></span></summary>
-    <ul>${(h.ex||[]).map(x=>`<li class="${x[1]===x[2]?'ok':''}"><b>${e(x[0])}</b><span>${x[1]}/${x[2]}</span></li>`).join('')}</ul></details>`;}).join('');
+  const part=(t,html)=>html?`<div class="hcap">${t}</div>${html}`:'';
+  $('hist').innerHTML=part('This week',thisWeek.map(dayRow).join(''))+part('Earlier this month',weekRows(thisMonth))+part('Earlier this year',monthRows(thisYear))+
+    part('Past years',group(older,h=>h.day.slice(0,4)).map(([k,l])=>sumRow(k,l,monthRows(l))).join(''));
 }
 $('htog').addEventListener('click',()=>{const o=$('htog').getAttribute('aria-expanded')!=='true';$('htog').setAttribute('aria-expanded',o);$('hist').hidden=!o;$('htlabel').textContent=o?'Hide past workouts':'Show past workouts';});
 // Set check-offs: tap a set when it's done. Progress is kept by the app until the next gym brief arrives.

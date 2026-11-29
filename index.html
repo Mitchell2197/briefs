@@ -724,7 +724,7 @@ addEventListener('message', e => {
       h = h.filter(x => x.id !== log.id);
       if (log.done > 0) h.push({ id: log.id, day: log.day, session: String(log.session || '').slice(0, 80), done: +log.done || 0, total: +log.total || 0,
         ex: (Array.isArray(log.ex) ? log.ex : []).slice(0, 20).map(x => [String(x[0]).slice(0, 60), +x[1] || 0, +x[2] || 0]) });
-      h.sort((a, b) => a.day < b.day ? 1 : -1); store.set('gymHistory', JSON.stringify(h.slice(0, 365)));
+      h.sort((a, b) => a.day < b.day ? 1 : -1); store.set('gymHistory', JSON.stringify(h.slice(0, 2000)));
     }
     return;
   }
