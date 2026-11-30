@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Briefs">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F7F5F0">
+<script>try{var m=localStorage.getItem('theme');if(m==='dark'||(m!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dk')}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@800&family=Inter:wght@300;700&display=swap" rel="stylesheet">
 <style>
@@ -149,6 +150,30 @@ input{width:100%;font:400 16px Inter,sans-serif;padding:14px 16px;border-radius:
 .row{display:flex;flex-wrap:wrap;gap:10px}
 textarea{width:100%;min-height:110px;font:400 13px ui-monospace,Menlo,monospace;padding:12px;border-radius:14px;border:1px solid var(--hair-d);background:rgba(247,245,240,.06);color:var(--bg);resize:vertical}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+/* DARK MODE: off-black surfaces, off-white text. Darker bands (#141413) stand in for the off-black bands of light mode. */
+html.dk{color-scheme:dark;--bg:#1E1E1D;--ink:#F7F5F0;--soft:#a9a69e}
+html.dk body{color:#F7F5F0}
+html.dk .topfade{background:linear-gradient(to bottom,#1E1E1D 0,#1E1E1D var(--safe-top),rgba(30,30,29,.85) calc(var(--safe-top) + 10px),rgba(30,30,29,0) 100%)}
+html.dk .today,html.dk .state{background:#1E1E1D radial-gradient(rgba(247,245,240,.09) 1px,transparent 1.2px) 0 0/26px 26px}
+html.dk .summary{background:#2A2A28;color:#F7F5F0;box-shadow:none;border:1px solid rgba(247,245,240,.08)}
+html.dk .summary .meta b{color:#F7F5F0}
+html.dk .page.verse,html.dk .verse .hero{background:#141413;color:#F7F5F0}
+html.dk .verse .hero .date{color:#F7F5F0}
+html.dk .verse .light{background:#1E1E1D radial-gradient(rgba(247,245,240,.09) 1px,transparent 1.2px) 50% 0/26px 26px}
+html.dk .verse .foot{background:#141413 radial-gradient(rgba(247,245,240,.07) 1px,transparent 1.2px) 50% 0/26px 26px;color:#F7F5F0}
+html.dk .verse .pill[aria-pressed="true"]{color:#1E1E1D}
+html.dk .verse .light p{color:#cfccc4}
+html.dk .verse blockquote p,html.dk .verse .fav p{color:#F7F5F0}
+html.dk .verse .fav{border-top-color:rgba(247,245,240,.12)}
+html.dk .verse .fav button{border-color:rgba(247,245,240,.25)}
+html.dk .lock{background:#141413}
+html.dk input,html.dk textarea,html.dk .btn.ghost{color:#F7F5F0}
+html.dk .btn{color:#1E1E1D}
+html.dk .btn.ghost{color:#F7F5F0}
+/* Appearance switch */
+.seg{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(247,245,240,.08);border:1px solid var(--hair-d);margin-top:10px}
+.seg button{all:unset;flex:1;text-align:center;padding:10px 0;border-radius:999px;font-weight:700;color:rgba(247,245,240,.7);cursor:pointer;transition:background .25s,color .25s;-webkit-tap-highlight-color:transparent}
+.seg button[aria-pressed="true"]{background:var(--gold);color:#1E1E1D}
 </style>
 </head>
 <body>
@@ -231,6 +256,11 @@ textarea{width:100%;min-height:110px;font:400 13px ui-monospace,Menlo,monospace;
     <div class="row"><button class="btn" id="copy">Copy code</button></div>
   </div>
   <div class="sec">
+    <h2>Appearance</h2>
+    <p class="muted" id="tstat" style="margin-bottom:0"></p>
+    <div class="seg" id="theme" role="group" aria-label="Appearance"><button type="button" data-t="auto">Auto</button><button type="button" data-t="light">Light</button><button type="button" data-t="dark">Dark</button></div>
+  </div>
+  <div class="sec">
     <h2>This phone</h2>
     <div class="row">
       <button class="btn ghost" id="reload">Refresh briefs</button>
@@ -254,6 +284,26 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch {} }
 };
 let pass = store.get('briefs-pass');
+// Appearance: Auto follows the phone's light/dark setting; Light and Dark override it.
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+const themeMode = () => { const m = store.get('theme'); return m === 'light' || m === 'dark' ? m : 'auto'; };
+const isDark = () => themeMode() === 'dark' || (themeMode() === 'auto' && darkMQ.matches);
+function applyTheme() {
+  const dk = isDark(), was = document.documentElement.classList.contains('dk');
+  document.documentElement.classList.toggle('dk', dk);
+  document.querySelector('meta[name=theme-color]').setAttribute('content', dk ? '#1E1E1D' : '#F7F5F0');
+  document.querySelectorAll('#theme button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === themeMode() ? 'true' : 'false'));
+  const t = $('tstat'); if (t) t.textContent = themeMode() === 'auto' ? `Following your phone (${dk ? 'dark' : 'light'} right now).` : `Always ${themeMode()}.`;
+  if (was !== dk) {
+    document.querySelectorAll('.page iframe').forEach(f => { try { f.contentWindow.postMessage({ dark: dk }, '*'); } catch {} });
+    if (typeof WX !== 'undefined') WX.rebuild();
+  }
+}
+darkMQ.addEventListener ? darkMQ.addEventListener('change', applyTheme) : darkMQ.addListener(applyTheme);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) applyTheme(); });
+addEventListener('pageshow', applyTheme);
+$('theme').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; if (b.dataset.t === 'auto') store.del('theme'); else store.set('theme', b.dataset.t); applyTheme(); });
+applyTheme();
 const cache = {}, tpl = {}, rendered = {};
 const ub = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -290,7 +340,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 function measure(prop) { const d = document.createElement('div'); d.style.cssText = 'position:fixed;visibility:hidden;padding-top:' + prop; document.body.appendChild(d); const v = parseFloat(getComputedStyle(d).paddingTop) || 0; d.remove(); return v; }
 function frameExtras() {
   const top = measure('var(--safe-top)'), gap = measure('var(--bar-gap)');
-  return '<style>html,body{overflow:hidden!important;height:auto!important}:root{padding:0!important;background:transparent}header.band{padding-top:' + (top + 24) + 'px!important}footer.band{padding-bottom:' + (gap + 110) + 'px!important}html{-webkit-text-size-adjust:100%}</style>' +
+  return '<style>html,body{overflow:hidden!important;height:auto!important}:root{padding:0!important;background:transparent}header.band{padding-top:' + (top + 24) + 'px!important}footer.band{padding-bottom:' + (gap + 110) + 'px!important}html{-webkit-text-size-adjust:100%}html.dk{color-scheme:dark;--bg:#1E1E1D;--ink:#F7F5F0;--soft:#a9a69e;--green:#8FB07A;--gold-sh:#E3BC5C;--hair:rgba(247,245,240,.12)}html.dk body{background:#1E1E1D;color:#F7F5F0}html.dk .light{background:#1E1E1D radial-gradient(rgba(247,245,240,.09) 1px,transparent 1.2px) 0 0/26px 26px}html.dk .dark{background:#141413;color:#F7F5F0}html.dk .card,html.dk .wx{background:#2A2A28;color:#F7F5F0;box-shadow:none;border:1px solid rgba(247,245,240,.08)}html.dk .box,html.dk .htog,html.dk #hist{background:rgba(247,245,240,.05)}html.dk .h b,html.dk .focus b,html.dk .steps li.avoid{color:#F7F5F0}html.dk .flag,html.dk .set.on{color:#1E1E1D}</style>' +
+    '<script>document.documentElement.classList.toggle("dk",' + isDark() + ');addEventListener("message",function(e){if(e.data&&typeof e.data.dark==="boolean")document.documentElement.classList.toggle("dk",e.data.dark)});<\/script>' +
     '<script>document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");if(a){a.target="_blank";a.rel="noopener"}},true);' +
     'function bg(el){while(el){var c=getComputedStyle(el).backgroundColor;if(c&&c!=="transparent"&&!/rgba\\([^)]*,\\s*0\\)/.test(c))return c;el=el.parentElement}return ""}' +
     'function h(){var b=document.body;parent.postMessage({briefHeight:Math.ceil(Math.max(document.documentElement.getBoundingClientRect().height,b?b.offsetHeight:0)),top:bg(document.querySelector("header")||(b&&b.firstElementChild)),bottom:bg(document.querySelector("footer")||(b&&b.lastElementChild))},"*")}' +
@@ -532,7 +583,7 @@ addEventListener('resize', () => VG.resize());
 // line "constellations" whose corners snap to the page's dot grid (dots at 13 + 26n) and hop dot-to-dot on a spring,
 // thin strokes, faint fills, corner dots, hub spokes, lit grid dots, and dashed signal pulses. Gold + forest green only.
 const WX = (() => {
-  const C = 26, G = n => 13 + C * n, GOLD = '#D9A72E', GREEN = '#4C6B3F', INK = '#1E1E1D';
+  const C = 26, G = n => 13 + C * n, GOLD = '#D9A72E', DKM = () => document.documentElement.classList.contains('dk'), GREEN = () => DKM() ? '#8FB07A' : '#4C6B3F', INK = () => DKM() ? '#F7F5F0' : '#1E1E1D';
   const cv = $('wxart'), ctx = cv.getContext('2d');
   let shapes = [], fx = [], raf = 0, sky = null, region = null, last = 0, time = 0;
   const touch = { x: 0, y: 0, active: false, str: 0 }, taps = [], RAD = 115, PUSH = 78;
@@ -541,7 +592,9 @@ const WX = (() => {
     return Object.assign({ rot: Math.random() * 6.28, x0: o.cx, px: new Float32Array(o.n), py: new Float32Array(o.n), vx: new Float32Array(o.n), vy: new Float32Array(o.n), seeded: false, a: 1 }, o);
   }
   function dot(x, y, r, col, a) { ctx.globalAlpha = a; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill(); }
+  let lastKind = null;
   function build(kind) {
+    lastKind = kind;
     sky = kind; shapes = []; fx = []; cancelAnimationFrame(raf);
     const page = cv.parentElement, sum = $('summary');
     ctx.clearRect(0, 0, cv.width, cv.height);
@@ -556,7 +609,7 @@ const WX = (() => {
     region = { r0, r1, cols, mid: Math.floor(cols / 2), midR: Math.round((r0 + r1) / 2) };
     const { mid, midR } = region, R = Math.min(2, Math.max(1.6, Math.floor((r1 - r0) / 2) - 1));
     const sun = (c, r) => shapes.push(shape({ cx: G(c), cy: G(r), rx: R, ry: R, n: 8, col: GOLD, hub: true, spin: .16, drift: 0, period: 1, kind: 'sun' }));
-    const cloud = (c, r, w, drift, period, col = GREEN) => shapes.push(shape({ cx: G(c), cy: G(r), rx: w, ry: 1, n: 8, col, hub: false, spin: 0, drift, period, kind: 'cloud' }));
+    const cloud = (c, r, w, drift, period, col = GREEN()) => shapes.push(shape({ cx: G(c), cy: G(r), rx: w, ry: 1, n: 8, col, hub: false, spin: 0, drift, period, kind: 'cloud' }));
     if (kind === 'sun') sun(mid, midR);
     if (kind === 'partly') { sun(mid - 3, midR - 1); cloud(mid + 2, midR + 1, 2.2, .6, 9); }
     if (kind === 'cloud') { cloud(mid - 2, midR - 1, 2.2, 1.2, 10); cloud(mid + 2, midR + 2, 1.8, 1.2, 13); }
@@ -609,7 +662,7 @@ const WX = (() => {
         const col = e.c + (e.t === 'snow' ? (Math.floor(pos / 2) % 2 ? 1 : 0) : 0);
         for (let k = 0; k < 3; k++) { const rr = row - k; if (rr < 0 || rr > len) continue;
           const a = (k === 0 ? Math.min(1, frac * 3) : 1) * (1 - k / 3) * (rr > len - 1 ? 1 - frac : 1);
-          dot(G(col), G(start + rr), e.t === 'snow' ? 3 : 2.6 + (k === 0 ? .6 : 0), e.t === 'snow' ? INK : GREEN, a * (e.t === 'snow' ? .55 : .8)); }
+          dot(G(col), G(start + rr), e.t === 'snow' ? 3 : 2.6 + (k === 0 ? .6 : 0), e.t === 'snow' ? INK() : GREEN(), a * (e.t === 'snow' ? .55 : .8)); }
       }
       if (e.t === 'ripple') { // dots light gold as a ring expands from the sun, like the header's heartbeat
         const u = (time % e.every) / e.every, rad = 1.5 + u * 6, fade = 1 - u;
@@ -626,7 +679,7 @@ const WX = (() => {
     if (touch.str > .01) { // lens: grid dots swell around the finger
       const ci = Math.round((touch.x - 13) / C), cj = Math.round((touch.y - 13) / C), span = Math.ceil(RAD / C);
       for (let j = cj - span; j <= cj + span; j++) for (let i = ci - span; i <= ci + span; i++) { if (i < 0 || j < 0) continue;
-        const d = Math.hypot(G(i) - touch.x, G(j) - touch.y), w = 1 - d / RAD; if (w > 0) dot(G(i), G(j), 1.2 + 2.4 * w * w, INK, .45 * w * touch.str); }
+        const d = Math.hypot(G(i) - touch.x, G(j) - touch.y), w = 1 - d / RAD; if (w > 0) dot(G(i), G(j), 1.2 + 2.4 * w * w, INK(), .45 * w * touch.str); }
     }
     for (const tp of taps) { // tap: a ring of gold dots ripples out from the touch point
       const u = tp.t / 1.1, rad = 10 + u * 170, ci = Math.round((tp.x - 13) / C), cj = Math.round((tp.y - 13) / C), span = Math.ceil(rad / C) + 1;
@@ -637,7 +690,7 @@ const WX = (() => {
     for (const e of fx) if (e.t === 'signal') { // dashed link between the nearest corners, a pulse travels out and back
       const u = (time % e.every) / e.every; if (u > .5) continue; const v = u / .5;
       let best = 1e9, A, B; for (let i = 0; i < e.a.n; i++) for (let j = 0; j < e.b.n; j++) { const d = Math.hypot(e.a.px[i] - e.b.px[j], e.a.py[i] - e.b.py[j]); if (d < best) { best = d; A = [e.a.px[i], e.a.py[i]]; B = [e.b.px[j], e.b.py[j]]; } }
-      const vis = Math.sin(v * Math.PI); ctx.globalAlpha = vis * .55; ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
+      const vis = Math.sin(v * Math.PI); ctx.globalAlpha = vis * .55; ctx.strokeStyle = INK(); ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
       ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.setLineDash([]);
       const q = v < .5 ? v * 2 : 2 - v * 2; dot(A[0] + (B[0] - A[0]) * q, A[1] + (B[1] - A[1]) * q, 3.5, GOLD, Math.min(1, vis * 1.6));
     }
@@ -651,7 +704,7 @@ const WX = (() => {
   pg.addEventListener('pointerdown', e => { if (!sky) return; at(e); touch.active = true; taps.push({ x: touch.x, y: touch.y, t: 0 }); if (taps.length > 4) taps.shift(); }, { passive: true });
   pg.addEventListener('pointermove', e => { if (touch.active) at(e); }, { passive: true });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => pg.addEventListener(ev, () => { touch.active = false; }, { passive: true }));
-  return { build };
+  return { build, rebuild() { if (lastKind != null) build(lastKind); } };
 })();
 $('summary').addEventListener('click', e => { const t = e.target.closest('[data-go]'); if (t) go(t.dataset.go); });
 
