@@ -328,6 +328,46 @@ async function loadAll() {
   }));
   markDots();
 }
+// ---- Workout log. The app writes it from your check-offs and the brief itself, so it never depends on an extra tap.
+const pad2 = n => String(n).padStart(2, '0');
+const localDay = iso => { const d = new Date(iso); return isNaN(d) ? null : d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
+const setCount = sr => { const m = String(sr || '').match(/^\s*(\d+)\s*[x×]/i); return m ? Math.min(10, Math.max(1, +m[1])) : 1; };
+function logWorkout(id, data, checks) {
+  const plan = data && !data.rest && Array.isArray(data.plan) ? data.plan : [], day = localDay(id);
+  if (!plan.length || !day) return false;
+  const ex = plan.map((p, i) => { const n = setCount(p.sr), a = (checks && checks[i]) || []; let d = 0; for (let j = 0; j < n; j++) if (a[j]) d++; return [String(p.ex || '').slice(0, 60), d, n]; });
+  const done = ex.reduce((t, x) => t + x[1], 0), total = ex.reduce((t, x) => t + x[2], 0);
+  let h; try { h = JSON.parse(store.get('gymHistory') || '[]'); } catch { h = []; }
+  if (!Array.isArray(h)) h = [];
+  h = h.filter(x => x.id !== id);
+  if (done > 0) h.push({ id, day, session: String(data.session || '').slice(0, 80), done, total, ex });
+  h.sort((a, b) => a.day < b.day ? 1 : -1); store.set('gymHistory', JSON.stringify(h.slice(0, 2000)));
+  return true;
+}
+const checksFor = id => { try { return JSON.parse(store.get('gymChecks:' + id) || '{}'); } catch { return {}; } };
+// Check-offs left over from an earlier gym brief: fetch that brief from the repo's history, log the workout, then tidy up.
+let recovering = false;
+async function recoverWorkouts() {
+  if (recovering || !pass) return; recovering = true;
+  try {
+    const cur = cache.gym && cache.gym.env.updated;
+    let ids = Object.keys(localStorage).filter(n => n.startsWith('gymChecks:')).map(n => n.slice(10)).filter(id => id !== cur);
+    if (!ids.length) return;
+    const r = await fetch('https://api.github.com/repos/Mitchell2197/briefs/commits?path=data/gym.json&per_page=60', { cache: 'no-store' });
+    if (!r.ok) return;
+    let changed = false;
+    for (const c of await r.json()) {
+      if (!ids.length) break;
+      try {
+        const env = await (await fetch('https://raw.githubusercontent.com/Mitchell2197/briefs/' + c.sha + '/data/gym.json', { cache: 'no-store' })).json();
+        if (!ids.includes(env.updated)) continue;
+        if (logWorkout(env.updated, await decrypt(env, pass), checksFor(env.updated))) changed = true;
+        store.del('gymChecks:' + env.updated); ids = ids.filter(x => x !== env.updated);
+      } catch {}
+    }
+    if (changed && cache.gym) { rendered.gym = null; renderBrief('gym'); }
+  } catch {} finally { recovering = false; }
+}
 async function dataFor(k) { const c = cache[k]; return c ? (c.data || (c.data = await decrypt(c.env, pass))) : null; }
 function when(iso) {
   const d = new Date(iso); if (isNaN(d)) return '–';
@@ -356,6 +396,7 @@ async function renderBrief(k) {
   if (rendered[k] === c.env.updated) return;
   try {
     const data = await dataFor(k);
+    if (k === 'gym') logWorkout(c.env.updated, data, checksFor(c.env.updated));
     const checks = k === 'gym' ? '<script>window.__gymChecks=' + (store.get('gymChecks:' + c.env.updated) || '{}').replace(/</g, '') +
       ';window.__gymHistory=' + (store.get('gymHistory') || '[]').replace(/</g, '') + ';window.__gymId=' + JSON.stringify(c.env.updated) + '<\/script>' : '';
     frame.srcdoc = (await getTpl(k)).replace('<!--BRIEF-DATA-->', frameExtras() + checks +
@@ -770,16 +811,8 @@ addEventListener('message', e => {
   // Gym set check-offs: saved per gym brief, so a new brief starts fresh.
   if (e.data && e.data.gymChecks && cache.gym && e.source === page('gym').querySelector('iframe').contentWindow) {
     const key = 'gymChecks:' + cache.gym.env.updated;
-    try { for (let i = localStorage.length - 1; i >= 0; i--) { const n = localStorage.key(i); if (n.startsWith('gymChecks:') && n !== key) localStorage.removeItem(n); } } catch {}
     store.set(key, JSON.stringify(e.data.gymChecks).slice(0, 4000));
-    const log = e.data.gymLog;
-    if (log && typeof log.id === 'string' && /^\d{4}-\d\d-\d\d$/.test(log.day)) {
-      let h; try { h = JSON.parse(store.get('gymHistory') || '[]'); } catch { h = []; }
-      h = h.filter(x => x.id !== log.id);
-      if (log.done > 0) h.push({ id: log.id, day: log.day, session: String(log.session || '').slice(0, 80), done: +log.done || 0, total: +log.total || 0,
-        ex: (Array.isArray(log.ex) ? log.ex : []).slice(0, 20).map(x => [String(x[0]).slice(0, 60), +x[1] || 0, +x[2] || 0]) });
-      h.sort((a, b) => a.day < b.day ? 1 : -1); store.set('gymHistory', JSON.stringify(h.slice(0, 2000)));
-    }
+    if (cache.gym.data) logWorkout(cache.gym.env.updated, cache.gym.data, e.data.gymChecks);
     return;
   }
   if (!e.data || typeof e.data.briefHeight !== 'number') return;
@@ -832,6 +865,7 @@ async function start() {
   await loadAll();
   go((location.hash || '#today').slice(1), { instant: true });
   KINDS.forEach(k => renderBrief(k)); // warm the other pages so switching is instant
+  recoverWorkouts();
 }
 $('unlock').addEventListener('submit', async ev => {
   ev.preventDefault();
@@ -848,6 +882,7 @@ document.addEventListener('visibilitychange', async () => {
   await loadAll();
   if (current === 'today') renderToday(); else renderBrief(current);
   KINDS.forEach(k => k !== current && renderBrief(k));
+  recoverWorkouts();
 });
 
 // ---- More sheet
