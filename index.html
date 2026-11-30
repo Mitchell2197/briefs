@@ -155,18 +155,19 @@ html.dk{color-scheme:dark;--bg:#1E1E1D;--ink:#F7F5F0;--soft:rgba(247,245,240,.62
 html.dk body{color:#F7F5F0}
 html.dk .topfade{background:linear-gradient(to bottom,#1E1E1D 0,#1E1E1D var(--safe-top),rgba(30,30,29,.85) calc(var(--safe-top) + 10px),rgba(30,30,29,0) 100%)}
 html.dk .today,html.dk .state{background:#1E1E1D radial-gradient(rgba(247,245,240,.09) 1px,transparent 1.2px) 0 0/26px 26px}
-html.dk .summary{background:#2F2F2E;color:#F7F5F0;box-shadow:none;border:1px solid rgba(247,245,240,.08)}
+html.dk .summary{background:rgba(247,245,240,.05);color:#F7F5F0;box-shadow:none;border:1px solid rgba(247,245,240,.16)}
 html.dk .summary .meta b{color:#F7F5F0}
-html.dk .page.verse,html.dk .verse .hero{background:#272725;color:#F7F5F0}
+html.dk .page.verse,html.dk .verse .hero{background:#1E1E1D;color:#F7F5F0}
+html.dk .verse .light{border-top:1px solid rgba(247,245,240,.12)}
 html.dk .verse .hero .date{color:#F7F5F0}
 html.dk .verse .light{background:#1E1E1D radial-gradient(rgba(247,245,240,.09) 1px,transparent 1.2px) 50% 0/26px 26px}
-html.dk .verse .foot{background:#272725 radial-gradient(rgba(247,245,240,.07) 1px,transparent 1.2px) 50% 0/26px 26px;color:#F7F5F0}
+html.dk .verse .foot{background:#1E1E1D;color:#F7F5F0;border-top:1px solid rgba(247,245,240,.12)}
 html.dk .verse .pill[aria-pressed="true"]{color:#1E1E1D}
 html.dk .verse .light p{color:rgba(247,245,240,.8)}
 html.dk .verse blockquote p,html.dk .verse .fav p{color:#F7F5F0}
 html.dk .verse .fav{border-top-color:rgba(247,245,240,.12)}
 html.dk .verse .fav button{border-color:rgba(247,245,240,.25)}
-html.dk .lock{background:#272725}
+html.dk .lock{background:#1E1E1D}
 html.dk input,html.dk textarea,html.dk .btn.ghost{color:#F7F5F0}
 html.dk .btn{color:#1E1E1D}
 html.dk .btn.ghost{color:#F7F5F0}
@@ -340,7 +341,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 function measure(prop) { const d = document.createElement('div'); d.style.cssText = 'position:fixed;visibility:hidden;padding-top:' + prop; document.body.appendChild(d); const v = parseFloat(getComputedStyle(d).paddingTop) || 0; d.remove(); return v; }
 function frameExtras() {
   const top = measure('var(--safe-top)'), gap = measure('var(--bar-gap)');
-  return '<style>html,body{overflow:hidden!important;height:auto!important}:root{padding:0!important;background:transparent}header.band{padding-top:' + (top + 24) + 'px!important}footer.band{padding-bottom:' + (gap + 110) + 'px!important}html{-webkit-text-size-adjust:100%}html.dk{color-scheme:dark;--bg:#1E1E1D;--ink:#F7F5F0;--soft:rgba(247,245,240,.62);--green:#C4CCBB;--gold-sh:#EEDEB6;--hair:rgba(247,245,240,.12)}html.dk body{background:#1E1E1D;color:#F7F5F0}html.dk .light{background:#1E1E1D radial-gradient(rgba(247,245,240,.09) 1px,transparent 1.2px) 0 0/26px 26px}html.dk .dark{background:#272725;color:#F7F5F0}html.dk .card,html.dk .wx{background:#2F2F2E;color:#F7F5F0;box-shadow:none;border:1px solid rgba(247,245,240,.08)}html.dk .box,html.dk .htog,html.dk #hist{background:rgba(247,245,240,.05)}html.dk .h b,html.dk .focus b,html.dk .steps li.avoid{color:#F7F5F0}html.dk .flag,html.dk .set.on{color:#1E1E1D}</style>' +
+  return '<style>html,body{overflow:hidden!important;height:auto!important}:root{padding:0!important;background:transparent}header.band{padding-top:' + (top + 24) + 'px!important}footer.band{padding-bottom:' + (gap + 110) + 'px!important}html{-webkit-text-size-adjust:100%}html.dk{color-scheme:dark;--bg:#1E1E1D;--ink:#F7F5F0;--soft:rgba(247,245,240,.62);--green:#C4CCBB;--gold-sh:#EEDEB6;--hair:rgba(247,245,240,.12)}html.dk body{background:#1E1E1D;color:#F7F5F0}html.dk .light{background:#1E1E1D radial-gradient(rgba(247,245,240,.09) 1px,transparent 1.2px) 0 0/26px 26px}html.dk .dark{background:#1E1E1D;color:#F7F5F0}html.dk .light+.dark,html.dk .dark+.light{border-top:1px solid rgba(247,245,240,.12)}html.dk .card,html.dk .wx{background:rgba(247,245,240,.05);color:#F7F5F0;box-shadow:none;border:1px solid rgba(247,245,240,.16)}html.dk .box,html.dk .htog,html.dk #hist{background:rgba(247,245,240,.05)}html.dk .h b,html.dk .focus b,html.dk .steps li.avoid{color:#F7F5F0}html.dk .flag,html.dk .set.on{color:#1E1E1D}</style>' +
     '<script>document.documentElement.classList.toggle("dk",' + isDark() + ');addEventListener("message",function(e){if(e.data&&typeof e.data.dark==="boolean")document.documentElement.classList.toggle("dk",e.data.dark)});<\/script>' +
     '<script>document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");if(a){a.target="_blank";a.rel="noopener"}},true);' +
     'function bg(el){while(el){var c=getComputedStyle(el).backgroundColor;if(c&&c!=="transparent"&&!/rgba\\([^)]*,\\s*0\\)/.test(c))return c;el=el.parentElement}return ""}' +
