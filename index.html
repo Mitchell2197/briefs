@@ -440,7 +440,7 @@ async function renderToday() {
   if (gy) parts.push(link('gym', gy.rest ? '<b>Rest day</b>, so recover and eat well.' : `<b>${esc(gy.session)}</b>${gy.time ? ' at ' + esc(gy.time) : ''}` + ((gy.plan || []).length ? `, ${gy.plan.length} exercises.` : '.')));
   if (ib) {
     const a = ib.action || {}, filed = (ib.folders || []).reduce((t, f) => t + (f.items || []).length, 0);
-    parts.push(link('inbox', a.urgent ? `In your inbox: <b>${esc(a.text)}</b>.` : 'Inbox is clear' + (filed ? `, ${filed} emails filed.` : '.')));
+    parts.push(link('inbox', a.urgent ? `In your inbox: <b>${esc(a.text)}</b>.` : 'Inbox is clear' + (filed ? `, ${filed} email${filed === 1 ? '' : 's'} filed.` : '.')));
   }
   const say = parts.length ? parts.join(' ') : 'Your briefs arrive each morning around 7.';
   const meta = ['daily', 'gym', 'inbox'].map(k => { const c = cache[k]; if (!c) return ''; const isNew = !seen(k, c.env.updated);
@@ -668,7 +668,7 @@ function halftoneKit(cv, o) {
   }
 
   // Shapes after a tap: high points of the ink, held by grid dots and joined only where the line is clear.
-  const blocked = (x, y) => solids.some(r => x > r[0] - 8 && x < r[2] + 8 && y > r[1] - 8 && y < r[3] + 8);
+  const blocked = (x, y) => solids.some(r => x > r[0] - 8 && x < r[2] + 8 && y > r[1] - 8 && y < r[3] + 8) || !!o.scene && (o.scene(x, y, time, sm) || [0, 0, 0])[2] > .35;
   const awake = (x, y) => taps.some(p => p.t < 3.2 && Math.hypot(p.x - x, p.y - y) < Math.min(230, 60 + p.t * 230));
   function wake() {
     const at = (i, j) => { const x = 13 + C * i, y = 13 + C * j; if (x < 20 || y < 20 || x > W - 20 || y > H - 20 || blocked(x, y) || !awake(x, y)) return 0; return tone[(j + 1) * N * cols + (i + 1) * N] + .3; };
@@ -706,10 +706,10 @@ function halftoneKit(cv, o) {
     links.forEach((k, n) => {
       k.v += (k.goal - k.v) * (k.goal > k.v ? up : down); if (!k.goal && k.v < .01) { links.delete(n); return; }
       const v = k.v * Math.min(k.a.a, k.b.a); if (v < .01) return;
-      ctx.globalAlpha = v * .42; ctx.beginPath(); ctx.moveTo(k.a.x, k.a.y); ctx.lineTo(k.b.x, k.b.y); ctx.stroke();
+      ctx.globalAlpha = v * .36; ctx.beginPath(); ctx.moveTo(k.a.x, k.a.y); ctx.lineTo(k.b.x, k.b.y); ctx.stroke();
       if (k.t < 1) { k.t = Math.min(1, k.t + dt / 1.7); const u = 1 - Math.abs(2 * k.t - 1), s = u * u * (3 - 2 * u); ctx.globalAlpha = v * .6 * Math.sin(Math.PI * k.t); ctx.beginPath(); ctx.arc(k.a.x + (k.b.x - k.a.x) * s, k.a.y + (k.b.y - k.a.y) * s, 2.4, 0, 6.2832); ctx.fill(); }
     });
-    for (const c of crests) if (c.a > .01) { ctx.globalAlpha = c.a * .56; ctx.beginPath(); ctx.arc(c.x, c.y, 2.7, 0, 6.2832); ctx.fill(); }
+    for (const c of crests) if (c.a > .01) { ctx.globalAlpha = c.a * .5; ctx.beginPath(); ctx.arc(c.x, c.y, 2.7, 0, 6.2832); ctx.fill(); }
     crests = crests.filter(c => c.goal || c.a > .01); ctx.globalAlpha = 1;
   }
 
@@ -819,7 +819,7 @@ const WX = (() => {
     const sum = $('summary'); if (!sum.offsetHeight) { kit.stop(); return; }
     const pr = pg.getBoundingClientRect(), sr = sum.getBoundingClientRect(), top = sr.bottom - pr.top + pg.scrollTop + 26;
     const bottom = pg.clientHeight - (parseFloat(getComputedStyle(pg).paddingBottom) || 100) + 4, h = bottom - top, w = Math.min(pg.clientWidth - 40, 1000);
-    if (kind && h > 96) { const r = Math.min(h * .5, w * .32, 150); at = { mx: pg.clientWidth / 2, my: (top + bottom) / 2, top: Math.max(top, (top + bottom) / 2 - r * 1.25), bottom: Math.min(bottom, (top + bottom) / 2 + r * 1.35), r }; }
+    if (kind && h > 140) { const r = Math.min(h * .5, w * .32, 150); at = { mx: pg.clientWidth / 2, my: (top + bottom) / 2, top: Math.max(top, (top + bottom) / 2 - r * 1.25), bottom: Math.min(bottom, (top + bottom) / 2 + r * 1.35), r }; }
     kit.start();
   }
   let wait = 0; addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (current === 'today' || at) build(sky); }, 120); });
