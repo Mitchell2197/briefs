@@ -72,6 +72,9 @@ nav button:focus-visible,.roundbtn:focus-visible,.btn:focus-visible,input:focus-
 h1{font:800 var(--h1)/1.05 "EB Garamond",Georgia,serif;letter-spacing:0;margin:10px 0 28px;max-width:21ch;text-wrap:balance}
 h2{font:800 var(--h2)/1.1 "EB Garamond",Georgia,serif;letter-spacing:0;margin:0 0 6px}
 /* One statement summarizing all three briefs. No clamping, so nothing is ever clipped. */
+/* Halftone layers sit behind the words and never take taps */
+.ht{position:absolute;left:0;top:0;pointer-events:none;z-index:0}
+.verse .foot{position:relative;overflow:hidden}.verse .foot .wrap,.lock .wrap{position:relative;z-index:1}
 .wxart{position:absolute;left:0;top:0;width:100%;pointer-events:none;z-index:0;overflow:visible}
 .today .wrap{position:relative;z-index:1}
 .summary{background:var(--ink);color:var(--bg);border-radius:25px;padding:22px 22px 20px;box-shadow:0 1px 2px rgba(0,0,0,.2),0 6px 18px rgba(0,0,0,.08)}
@@ -212,7 +215,7 @@ html.dk .btn.ghost{color:#F7F5F0}
       <div class="sec"><h2>For today</h2><p id="vtoday"></p></div>
       <div class="sec" id="vfavs" hidden><h2>Saved <span class="g">verses.</span></h2><div id="vfavlist"></div></div>
     </div></section>
-    <footer class="foot"><div class="wrap">
+    <footer class="foot" id="vfoot"><canvas class="ht" id="vfart" aria-hidden="true"></canvas><div class="wrap">
       <h2 style="margin:0">Soli Deo <span class="g">Gloria.</span></h2>
       <p>A new verse each day. King James Version.</p>
       <span class="sdg">S.D.G.</span>
@@ -232,7 +235,7 @@ html.dk .btn.ghost{color:#F7F5F0}
   </div>
 </div>
 
-<div class="lock" id="lock" hidden><div class="wrap">
+<div class="lock" id="lock" hidden><canvas class="ht" id="lkart" aria-hidden="true"></canvas><div class="wrap">
   <div class="dia">◆ Logan's Briefs</div>
   <h1>Your briefs, <span class="g">Logan.</span></h1>
   <p class="muted">Enter your passphrase once. It stays on this phone and unlocks your Daily, Gym and Inbox briefs.</p>
@@ -387,7 +390,10 @@ function frameExtras() {
     'function bg(el){while(el){var c=getComputedStyle(el).backgroundColor;if(c&&c!=="transparent"&&!/rgba\\([^)]*,\\s*0\\)/.test(c))return c;el=el.parentElement}return ""}' +
     'function h(){var b=document.body;parent.postMessage({briefHeight:Math.ceil(Math.max(document.documentElement.getBoundingClientRect().height,b?b.offsetHeight:0)),top:bg(document.querySelector("header")||(b&&b.firstElementChild)),bottom:bg(document.querySelector("footer")||(b&&b.lastElementChild))},"*")}' +
     'addEventListener("load",h);if(window.ResizeObserver)new ResizeObserver(h).observe(document.documentElement);if(document.fonts)document.fonts.ready.then(h);setTimeout(h,300);setTimeout(h,1500);' +
-    'var RV=(' + revealKit.toString() + ')(window,document);addEventListener("load",function(){requestAnimationFrame(function(){RV.play(document.body)})});addEventListener("message",function(e){if(e.data&&e.data.reveal)RV.play(document.body)});<\/script>';
+    'var RV=(' + revealKit.toString() + ')(window,document);addEventListener("load",function(){requestAnimationFrame(function(){RV.play(document.body)})});addEventListener("message",function(e){if(e.data&&e.data.reveal)RV.play(document.body)});' +
+    'addEventListener("load",function(){var f=document.querySelector("footer.band");if(!f)return;var c=document.createElement("canvas"),seen=false;c.setAttribute("aria-hidden","true");c.style.cssText="position:absolute;left:0;top:0;pointer-events:none;z-index:0";f.style.position="relative";f.style.overflow="hidden";f.insertBefore(c,f.firstChild);var w=f.querySelector(".wrap");w.style.position="relative";w.style.zIndex=1;' +
+    'var T=' + textRects.toString() + ',K=(' + halftoneKit.toString() + ')(c,{host:f,flow:.7,on:function(){return seen},box:function(){return[f.clientWidth,f.clientHeight]},point:function(e){var r=f.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]},rects:function(){return T(f,c,"h2,.srcs a,.srcs span,.base span")},inks:function(){return["#4C6B3F"]},line:function(){return"#D9A72E"}});' +
+    'new IntersectionObserver(function(e){seen=e[e.length-1].isIntersecting}).observe(f);setTimeout(K.start,60);if(window.ResizeObserver)new ResizeObserver(function(){K.resize()}).observe(f)});<\/script>';
 }
 async function renderBrief(k) {
   const pg = page(k), frame = pg.querySelector('iframe'), st = pg.querySelector('.state');
@@ -621,133 +627,208 @@ addEventListener('resize', () => VG.resize());
   }, { passive: true });
 }
 
-// ---- Weather scene under the summary, in the portfolio header's language:
-// line "constellations" whose corners snap to the page's dot grid (dots at 13 + 26n) and hop dot-to-dot on a spring,
-// thin strokes, faint fills, corner dots, hub spokes, lit grid dots, and dashed signal pulses. Gold + forest green only.
+// ---- Halftone, the brand's one background effect (same current as the portfolio and the screensaver).
+// Dots sit on the page's own dot grid (13 + 26n) with a finer lattice between, and swell as a slow current drifts through.
+// A finger gathers the ink; a tap sends an uneven swell and wakes faint shapes that fade after a few seconds.
+// Self-contained on purpose: it is also copied into the brief frames as text.
+function halftoneKit(cv, o) {
+  const C = 26, N = 3, P = C / N, A = 13 - C, ctx = cv.getContext('2d');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cl = v => v < 0 ? 0 : v > 1 ? 1 : v, sm = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+  const current = (x, y, t) => {
+    const u = x + .16 * Math.sin(2.3 * y + .21 * t), v = y + .14 * Math.sin(2.9 * x - .17 * t);
+    const f = cl((Math.sin(4.1 * u + 2.6 * v - .42 * t) + Math.sin(-2.7 * u + 4.6 * v + .31 * t + 1.3) + .7 * Math.sin(6.3 * u - 1.9 * v + .23 * t + 4)) / 5.4 + .5);
+    return f * f * (3 - 2 * f);
+  };
+  let W = 0, H = 0, cols = 0, rows = 0, quiet = new Float32Array(0), lv = new Float32Array(0), tone = new Float32Array(0), key = '', solids = [];
+  let raf = 0, last = 0, time = 8, nextMask = 0, run = false;
+  const finger = { x: 0, y: 0, sx: 0, sy: 0, on: false, s: 0 }, taps = [];
+  let crests = [], links = new Map(), clock = 0, id = 1;
+  const X = i => A + i * P, Y = j => A + j * P;
+
+  // Ink stays clear of words and cards, with a wandering edge so the clearing never looks cut out.
+  function mask() {
+    const rs = o.rects ? o.rects() : [], k = W + '|' + H + '|' + rs.map(r => r.map(Math.round)).join(';');
+    if (k === key) return; key = k; solids = rs.filter(r => r[4]);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const x = X(i), y = Y(j), far = C * 2.6; let d = far;
+      for (const r of rs) { const dx = Math.max(r[0] - x, 0, x - r[2]), dy = Math.max(r[1] - y, 0, y - r[3]), e = Math.hypot(dx, dy) * (r[4] ? 2.2 : 1); if (e < d) d = e; }
+      const w = C * .4 * (Math.sin(x * .021 + y * .013) + Math.sin(y * .031 - x * .012 + 2));
+      quiet[j * cols + i] = d < C * .3 ? 0 : sm(C * .3, far, d + (d < far ? w : 0));
+    }
+  }
+  function size() {
+    const b = o.box(), dpr = Math.min(2, devicePixelRatio || 1);
+    W = Math.max(1, b[0]); H = Math.max(1, b[1]);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cols = Math.ceil((W - A) / P) + 2; rows = Math.ceil((H - A) / P) + 2;
+    quiet = new Float32Array(cols * rows).fill(1); lv = new Float32Array(cols * rows); tone = new Float32Array(cols * rows);
+    key = ''; crests = []; links.clear(); mask();
+  }
+
+  // Shapes after a tap: high points of the ink, held by grid dots and joined only where the line is clear.
+  const blocked = (x, y) => solids.some(r => x > r[0] - 8 && x < r[2] + 8 && y > r[1] - 8 && y < r[3] + 8);
+  const awake = (x, y) => taps.some(p => p.t < 3.2 && Math.hypot(p.x - x, p.y - y) < Math.min(230, 60 + p.t * 230));
+  function wake() {
+    const at = (i, j) => { const x = 13 + C * i, y = 13 + C * j; if (x < 20 || y < 20 || x > W - 20 || y > H - 20 || blocked(x, y) || !awake(x, y)) return 0; return tone[(j + 1) * N * cols + (i + 1) * N] + .3; };
+    const live = () => crests.filter(c => c.goal), room = (i, j, me, n) => live().every(c => c === me || Math.hypot(c.i - i, c.j - j) >= n);
+    for (const c of live()) {
+      let bi = c.i, bj = c.j, best = at(c.i, c.j) + .035;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const v = at(c.i + a, c.j + b); if (v > best && room(c.i + a, c.j + b, c, 2.2)) { best = v; bi = c.i + a; bj = c.j + b; } }
+      c.i = bi; c.j = bj; if (at(bi, bj) < .34) c.goal = 0;
+    }
+    const spots = [];
+    for (let j = 0; j < H / C; j++) for (let i = 0; i < W / C; i++) { const v = at(i, j); if (v > .42) spots.push([v, i, j]); }
+    spots.sort((a, b) => b[0] - a[0]);
+    for (const s of spots) { if (live().length >= 9) break; if (room(s[1], s[2], null, 2.8)) crests.push({ id: id++, i: s[1], j: s[2], x: 13 + C * s[1], y: 13 + C * s[2], vx: 0, vy: 0, a: 0, goal: 1, tied: false }); }
+    const L = live(); links.forEach(k => k.goal = 0); L.forEach(c => { c.tied = false; c.root = c; });
+    const root = c => c.root === c ? c : root(c.root);
+    const open = (a, b) => { for (let n = 1; n < 10; n++) { const x = 13 + C * (a.i + (b.i - a.i) * n / 10), y = 13 + C * (a.j + (b.j - a.j) * n / 10); if (blocked(x, y) || quiet[Math.round((y - A) / P) * cols + Math.round((x - A) / P)] < .2) return false; } return true; };
+    for (let p = 0; p < L.length; p++) for (let q = p + 1; q < L.length; q++) {
+      const a = L[p], b = L[q], d = (a.i - b.i) ** 2 + (a.j - b.j) ** 2, mi = (a.i + b.i) / 2, mj = (a.j + b.j) / 2;
+      if (d > 36 || L.some(c => c !== a && c !== b && (c.i - mi) ** 2 + (c.j - mj) ** 2 < d / 4 - .01) || !open(a, b)) continue;
+      const n = a.id + '-' + b.id, k = links.get(n); if (k) k.goal = 1; else links.set(n, { a, b, v: 0, goal: 1, t: 0 });
+      a.tied = b.tied = true; root(a).root = root(b);
+    }
+    L.forEach(c => { if (c.tied && L.filter(e => root(e) === root(c)).length < 3) c.tied = false; });
+    links.forEach(k => { if (!k.a.tied) k.goal = 0; });
+  }
+  function shapes(dt, f) {
+    if (!taps.length && !crests.length) return;
+    clock -= dt; if (clock <= 0) { clock = .15; wake(); }
+    const up = 1 - Math.pow(.945, f), down = 1 - Math.pow(.925, f);
+    for (const c of crests) {
+      c.vx += ((13 + C * c.i - c.x) * .033 - c.vx * .27) * f; c.vy += ((13 + C * c.j - c.y) * .033 - c.vy * .27) * f; c.x += c.vx * f; c.y += c.vy * f;
+      const g = c.goal && c.tied ? 1 : 0; c.a += (g - c.a) * (g > c.a ? up : down);
+    }
+    ctx.strokeStyle = ctx.fillStyle = o.line(); ctx.lineWidth = 1.25; ctx.lineCap = 'round';
+    links.forEach((k, n) => {
+      k.v += (k.goal - k.v) * (k.goal > k.v ? up : down); if (!k.goal && k.v < .01) { links.delete(n); return; }
+      const v = k.v * Math.min(k.a.a, k.b.a); if (v < .01) return;
+      ctx.globalAlpha = v * .42; ctx.beginPath(); ctx.moveTo(k.a.x, k.a.y); ctx.lineTo(k.b.x, k.b.y); ctx.stroke();
+      if (k.t < 1) { k.t = Math.min(1, k.t + dt / 1.7); const u = 1 - Math.abs(2 * k.t - 1), s = u * u * (3 - 2 * u); ctx.globalAlpha = v * .6 * Math.sin(Math.PI * k.t); ctx.beginPath(); ctx.arc(k.a.x + (k.b.x - k.a.x) * s, k.a.y + (k.b.y - k.a.y) * s, 2.4, 0, 6.2832); ctx.fill(); }
+    });
+    for (const c of crests) if (c.a > .01) { ctx.globalAlpha = c.a * .56; ctx.beginPath(); ctx.arc(c.x, c.y, 2.7, 0, 6.2832); ctx.fill(); }
+    crests = crests.filter(c => c.goal || c.a > .01); ctx.globalAlpha = 1;
+  }
+
+  function draw(dt) {
+    const f = Math.min(3, dt * 60), LV = 5, inks = o.inks(), paths = inks.map(() => Array.from({ length: LV }, () => new Path2D()));
+    time += dt * 1.1;
+    if (finger.on) { const e = 1 - Math.pow(.82, f); finger.sx += (finger.x - finger.sx) * e; finger.sy += (finger.y - finger.sy) * e; }
+    finger.s += ((finger.on ? 1 : 0) - finger.s) * (1 - Math.pow(.92, f));
+    for (const p of taps) p.t += dt; while (taps.length && taps[0].t > 3.4) taps.shift();
+    const R = 120, grow = 1 - Math.pow(.84, f), fade = 1 - Math.pow(.96, f), U = Math.max(420, Math.min(W, H, 900));
+    ctx.clearRect(0, 0, W, H);
+    for (let j = 0; j < rows; j++) { const y = Y(j); for (let i = 0; i < cols; i++) {
+      const k = j * cols + i, x = X(i), q = quiet[k];
+      let g = 0; if (finger.s > .004) { const u = 1 - Math.hypot(x - finger.sx, y - finger.sy) / R; if (u > 0) g = u * u * (3 - 2 * u) * finger.s; }
+      const a = lv[k] = Math.max(0, lv[k] + (g - lv[k]) * (g > lv[k] ? grow : fade));
+      const s = o.scene ? o.scene(x, y, time, sm) : null, ux = (x - W / 2) / U, uy = (y - H / 2) / U;
+      let t = current(ux, uy, time) * o.flow * q * (s ? 1 - s[2] : 1);
+      if (a > .01) t += a * .7 * (.35 + .65 * current(ux * 2.3 + 5, uy * 2.3 - 3, time * 1.6)) * (.1 + .9 * q);
+      for (const p of taps) { const dx = x - p.x, dy = y - p.y, an = Math.atan2(dy, dx), d = (Math.hypot(dx, dy) - p.t * 170 * (1 + .2 * Math.sin(an * 3 + p.x) + .13 * Math.sin(an * 5 + p.y + p.t))) / 36; if (d > -3 && d < 3) t += .42 * Math.exp(-d * d) * sm(3.2, 1.2, p.t) * sm(0, .25, p.t) * (.1 + .9 * q); }
+      tone[k] = Math.min(1, t);
+      let n = 0; if (s && s[0] > t) { t = s[0] * (1 - .6 * a); n = s[1]; }
+      if (t <= .1) continue; if (t > 1) t = 1;
+      const r = P * (.05 + (n ? .46 : .37) * t * (n ? 1 : t)), p = paths[n][Math.min(LV - 1, Math.floor(sm(.1, .62, t) * LV))]; p.moveTo(x + r, y); p.arc(x, y, r, 0, 6.2832);
+    } }
+    paths.forEach((ps, n) => { ctx.fillStyle = inks[n]; ps.forEach((p, l) => { ctx.globalAlpha = (l + .7) / (LV - .3); ctx.fill(p); }); }); ctx.globalAlpha = 1;
+    if (!still) shapes(dt, f);
+  }
+  // About 30 frames a second at rest and full speed under a finger, to go easy on the battery.
+  function loop(now) {
+    if (!run) return; raf = requestAnimationFrame(loop);
+    if (document.visibilityState !== 'visible' || (o.on && !o.on())) { last = 0; return; }
+    const gap = last ? now - last : 40; if (!finger.on && !taps.length && !crests.length && gap < 31) return;
+    last = now; if (now > nextMask) { nextMask = now + 700; mask(); }
+    draw(Math.min(.05, gap / 1000));
+  }
+  const at = e => { const p = o.point(e); finger.x = p[0]; finger.y = p[1]; };
+  if (o.host && !still) {
+    o.host.addEventListener('pointerdown', e => { if (!run) return; at(e); if (finger.s < .05) { finger.sx = finger.x; finger.sy = finger.y; } finger.on = true; if (e.target.closest && e.target.closest('a,button,input,label,.summary,summary')) return; if (taps.length < 4) { taps.push({ x: finger.x, y: finger.y, t: 0 }); clock = .1; } }, { passive: true });
+    o.host.addEventListener('pointermove', e => { if (finger.on) at(e); }, { passive: true });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => o.host.addEventListener(n, () => { finger.on = false; }, { passive: true }));
+  }
+  return {
+    start() { cancelAnimationFrame(raf); size(); last = 0; run = !still; if (still) { draw(0); } else raf = requestAnimationFrame(loop); },
+    stop() { run = false; cancelAnimationFrame(raf); },
+    resize() { if (W) { size(); if (still) draw(0); } }, redraw() { if (W && still) draw(0); }
+  };
+}
+// Where the words are: one box per line of text, relative to the canvas.
+function textRects(root, cv, sel, solid) {
+  const b = cv.getBoundingClientRect(), out = [];
+  root.querySelectorAll(sel).forEach(el => { const r = document.createRange(); r.selectNodeContents(el); for (const c of r.getClientRects()) if (c.width > 2 && c.height > 2) out.push([c.left - b.left, c.top - b.top, c.right - b.left, c.bottom - b.top, 0]); });
+  if (solid) root.querySelectorAll(solid).forEach(el => { const c = el.getBoundingClientRect(); if (c.width) out.push([c.left - b.left, c.top - b.top, c.right - b.left, c.bottom - b.top, 1]); });
+  return out;
+}
+const isDk = () => document.documentElement.classList.contains('dk');
+
+// ---- Weather on the Today screen, printed in halftone under the summary: sun, cloud, rain, snow or lightning.
 const WX = (() => {
-  const C = 26, G = n => 13 + C * n, GOLD = '#D9A72E', DKM = () => document.documentElement.classList.contains('dk'), GREEN = () => DKM() ? '#C4CCBB' : '#4C6B3F', INK = () => DKM() ? '#F7F5F0' : '#1E1E1D';
-  const cv = $('wxart'), ctx = cv.getContext('2d');
-  let shapes = [], fx = [], raf = 0, sky = null, region = null, last = 0, time = 0;
-  const touch = { x: 0, y: 0, active: false, str: 0 }, taps = [], RAD = 115, PUSH = 78;
-  const snap = (x, y) => [G(Math.round((x - 13) / C)), G(Math.round((y - 13) / C))];
-  function shape(o) { // o: cx, cy (px), rx, ry (cells), n, col, hub, spin, drift (cells), period (s)
-    return Object.assign({ rot: Math.random() * 6.28, x0: o.cx, px: new Float32Array(o.n), py: new Float32Array(o.n), vx: new Float32Array(o.n), vy: new Float32Array(o.n), seeded: false, a: 1 }, o);
+  const cv = $('wxart'), pg = cv.parentElement, GOLD = '#D9A72E';
+  let sky = null, at = null;
+  const disc = (x, y, cx, cy, r) => Math.hypot(x - cx, y - cy) / r;
+  // Each piece returns [tone, ink, cover]: ink 1 = gold, 2 = green, 3 = snow. Cover fades the current out behind it.
+  function sun(x, y, t, sm, cx, cy, r) {
+    const d = disc(x, y, cx, cy, r); if (d > 2.4) return null;
+    const ray = d > 1.2 ? sm(.35, .9, Math.cos(8 * (Math.atan2(y - cy, x - cx) - t * .06))) * sm(1.24, 1.38, d) * sm(1.95 + .1 * Math.sin(t * 1.1), 1.6, d) * .72 : 0;
+    return [Math.max(sm(1.06, .9, d) * (1 - .34 * d * d), ray), 1, sm(2.4, 1.5, d)];
   }
-  function dot(x, y, r, col, a) { ctx.globalAlpha = a; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill(); }
-  let lastKind = null;
+  function cloud(x, y, t, sm, cx, cy, s, n) {
+    const u = (x - cx - Math.sin(t * .35 + n * 2) * 9) / s, v = (y - cy) / s; if (Math.abs(u) > 2.1 || Math.abs(v) > 1.6) return null;
+    const puff = (a, b, r) => 1 - Math.hypot(u - a, v - b) / r;
+    let c = Math.max(puff(-.85, .18, .52), puff(-.22, -.2, .74), puff(.6, .06, .6)); if (Math.abs(u) < 1.05) c = Math.max(c, .35 - Math.max(0, Math.abs(v - .38) - .16) * 3.4 - Math.max(0, Math.abs(u) - .8) * 2);
+    if (v > .72) c = Math.min(c, (.78 - v) * 3);
+    return [sm(-.02, .2, c) * (.5 + .42 * sm(-.8, .8, v)), 2, sm(-.45, .1, c)];
+  }
+  function fall(x, y, t, sm, a, snow) { // streaks of dots under the cloud
+    const top = a.cy + a.s * .95, end = a.bottom; if (y < top || y > end || Math.abs(x - a.cx) > a.s * 1.05) return null;
+    const col = Math.round((x - 13) / 26), off = Math.abs(x - 13 - col * 26); if (off > 1) return null;
+    const p = (((y - top) / (snow ? 90 : 78) - t * (snow ? .28 : 1.05) + Math.abs(Math.sin(col * 12.9898) * 43.7)) % 1 + 1) % 1;
+    const v = (snow ? sm(.72, .86, p) * sm(1, .9, p) : Math.pow(p, 2.6)) * sm(end, end - 46, y);
+    return [v * (snow ? .8 : .85), snow ? 3 : 2, .7];
+  }
+  function bolt(x, y, t, sm, a) {
+    const u = t % 4.6, on = u < .1 ? 1 : u < .18 ? .3 : u < .3 ? 1 : Math.max(.16, 1 - (u - .3) * 1.7), s = a.s, top = a.cy + s * .72;
+    const pts = [[.12, 0], [-.3, .62], [.1, .62], [-.16, 1.3]]; let d = 1e9;
+    for (let i = 0; i < 3; i++) { const ax = a.cx + pts[i][0] * s, ay = top + pts[i][1] * s, bx = a.cx + pts[i + 1][0] * s, by = top + pts[i + 1][1] * s, dx = bx - ax, dy = by - ay, q = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))); d = Math.min(d, Math.hypot(x - ax - q * dx, y - ay - q * dy)); }
+    return d < 26 ? [sm(11, 5, d) * on, 1, sm(26, 10, d)] : null;
+  }
+  const over = (a, b) => !a ? b : !b ? a : a[0] > .12 ? [a[0], a[1], Math.max(a[2], b[2])] : [b[0] * (1 - a[2] * .9), b[1], Math.max(a[2], b[2])];
+  function scene(x, y, t, sm) {
+    if (!at) return null; const a = at, R = a.r;
+    if (sky === 'sun') return sun(x, y, t, sm, a.mx, a.my, R * .52);
+    if (sky === 'partly') return over(cloud(x, y, t, sm, a.mx + R * .38, a.my + R * .3, R * .62, 1), sun(x, y, t, sm, a.mx - R * .42, a.my - R * .28, R * .42));
+    if (sky === 'cloud') return over(cloud(x, y, t, sm, a.mx - R * .32, a.my + R * .22, R * .72, 1), cloud(x, y, t, sm, a.mx + R * .72, a.my - R * .42, R * .46, 2));
+    const c = { cx: a.mx, cy: a.top + R * .52, s: R * .66, bottom: a.bottom }, cl = cloud(x, y, t, sm, c.cx, c.cy, c.s, 1);
+    if (sky === 'storm') { const b = bolt(x, y, t, sm, c), f = fall(x, y, t, sm, c, false); return over(cl, b && b[0] > .1 ? b : over(b, f)); }
+    return over(cl, fall(x, y, t, sm, c, sky === 'cold'));
+  }
+  const kit = halftoneKit(cv, {
+    host: pg, flow: .62, on: () => current === 'today',
+    box: () => [pg.clientWidth, Math.max(pg.clientHeight, pg.scrollHeight)],
+    point: e => { const r = pg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top + pg.scrollTop]; },
+    rects: () => textRects(pg, cv, '.date,h1', '.summary'),
+    inks: () => [isDk() ? '#C4CCBB' : '#4C6B3F', GOLD, isDk() ? '#C4CCBB' : '#4C6B3F', isDk() ? '#F7F5F0' : '#1E1E1D'], line: () => GOLD, scene
+  });
   function build(kind) {
-    lastKind = kind;
-    sky = kind; shapes = []; fx = []; cancelAnimationFrame(raf);
-    const page = cv.parentElement, sum = $('summary');
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    if (!kind || !sum.offsetHeight) { cv.style.display = 'none'; return; }
-    const pr = page.getBoundingClientRect(), sr = sum.getBoundingClientRect();
-    const top = sr.bottom - pr.top + page.scrollTop + 22, bottom = page.clientHeight - (parseFloat(getComputedStyle(page).paddingBottom) || 100) - 10;
-    const r0 = Math.ceil((top - 13) / C), r1 = Math.floor((bottom - 13) / C), cols = Math.floor((page.clientWidth - 13) / C);
-    if (r1 - r0 < 4 || cols < 8) { cv.style.display = 'none'; return; }
-    cv.style.display = '';
-    const dpr = Math.min(2, devicePixelRatio || 1), W = page.clientWidth, H = page.scrollHeight;
-    cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    region = { r0, r1, cols, mid: Math.floor(cols / 2), midR: Math.round((r0 + r1) / 2) };
-    const { mid, midR } = region, R = Math.min(2, Math.max(1.6, Math.floor((r1 - r0) / 2) - 1));
-    const sun = (c, r) => shapes.push(shape({ cx: G(c), cy: G(r), rx: R, ry: R, n: 8, col: GOLD, hub: true, spin: .16, drift: 0, period: 1, kind: 'sun' }));
-    const cloud = (c, r, w, drift, period, col = GREEN()) => shapes.push(shape({ cx: G(c), cy: G(r), rx: w, ry: 1, n: 8, col, hub: false, spin: 0, drift, period, kind: 'cloud' }));
-    if (kind === 'sun') sun(mid, midR);
-    if (kind === 'partly') { sun(mid - 3, midR - 1); cloud(mid + 2, midR + 1, 2.2, .6, 9); }
-    if (kind === 'cloud') { cloud(mid - 2, midR - 1, 2.2, 1.2, 10); cloud(mid + 2, midR + 2, 1.8, 1.2, 13); }
-    if (kind === 'rain' || kind === 'storm' || kind === 'cold') { cloud(mid, r0 + 2, 2.6, .6, 12); }
-    if (kind === 'rain' || kind === 'storm') for (let c = -2; c <= 2; c++) fx.push({ t: 'drop', c: mid + c, ph: ((c + 7) * 0.37) % 1, speed: kind === 'storm' ? 1.1 : 1.4 });
-    if (kind === 'cold') for (let c = -2; c <= 2; c++) fx.push({ t: 'snow', c: mid + c, ph: ((c + 7) * 0.29) % 1, speed: 3.6 });
-    if (kind === 'storm') fx.push({ t: 'bolt', c: mid, every: 4.2 });
-    if (kind === 'sun') fx.push({ t: 'ripple', c: mid, r: midR, every: 3.2 });
-    if (shapes.length > 1) fx.push({ t: 'signal', a: shapes[0], b: shapes[1], every: 5.5 });
-    last = performance.now(); time = 0;
-    if (reduce) { for (let i = 0; i < 90; i++) step(1 / 60); draw(); } else loop();
+    sky = kind; at = null;
+    const sum = $('summary'); if (!sum.offsetHeight) { kit.stop(); return; }
+    const pr = pg.getBoundingClientRect(), sr = sum.getBoundingClientRect(), top = sr.bottom - pr.top + pg.scrollTop + 26;
+    const bottom = pg.clientHeight - (parseFloat(getComputedStyle(pg).paddingBottom) || 100) + 4, h = bottom - top, w = Math.min(pg.clientWidth - 40, 1000);
+    if (kind && h > 96) { const r = Math.min(h * .5, w * .32, 150); at = { mx: pg.clientWidth / 2, my: (top + bottom) / 2, top: Math.max(top, (top + bottom) / 2 - r * 1.25), bottom: Math.min(bottom, (top + bottom) / 2 + r * 1.35), r }; }
+    kit.start();
   }
-  function step(dt) {
-    time += dt; const f = Math.min(3, dt * 60), SK = .2, SD = .42;
-    touch.str += ((touch.active ? 1 : 0) - touch.str) * Math.min(1, dt * (touch.active ? 9 : 4));
-    for (let i = taps.length - 1; i >= 0; i--) { taps[i].t += dt; if (taps[i].t > 1.1) taps.splice(i, 1); }
-    for (const o of shapes) {
-      o.rot += o.spin * dt;
-      const off = o.drift ? Math.sin(time * 6.2832 / o.period) * o.drift * C : 0, cx = o.x0 + off;
-      o.curX = cx;
-      for (let k = 0; k < o.n; k++) {
-        const ang = o.rot + (k / o.n) * 6.2832; let tx = cx + Math.cos(ang) * o.rx * C, ty = o.cy + Math.sin(ang) * o.ry * C;
-        if (touch.str > .01) { const dx = tx - touch.x, dy = ty - touch.y, d = Math.hypot(dx, dy) || 1; if (d < RAD) { const p = Math.pow(1 - d / RAD, 1.6) * PUSH * touch.str; tx += dx / d * p; ty += dy / d * p; } }
-        const t = snap(tx, ty);
-        if (!o.seeded) { o.px[k] = t[0]; o.py[k] = t[1]; }
-        o.vx[k] += ((t[0] - o.px[k]) * SK - o.vx[k] * SD) * f; o.vy[k] += ((t[1] - o.py[k]) * SK - o.vy[k] * SD) * f;
-        o.px[k] += o.vx[k] * f; o.py[k] += o.vy[k] * f;
-      }
-      o.seeded = true;
-    }
-  }
-  function drawShape(o) {
-    const base = o.a * .9; ctx.lineJoin = 'round';
-    if (o.hub) { const c = snap(o.curX, o.cy);
-      ctx.globalAlpha = base * .35; ctx.strokeStyle = o.col; ctx.lineWidth = 1; ctx.beginPath();
-      for (let k = 0; k < o.n; k++) { ctx.moveTo(c[0], c[1]); ctx.lineTo(o.px[k], o.py[k]); } ctx.stroke();
-      dot(c[0], c[1], 3.5, o.col, base * .85); }
-    ctx.beginPath(); for (let k = 0; k < o.n; k++) k ? ctx.lineTo(o.px[k], o.py[k]) : ctx.moveTo(o.px[k], o.py[k]); ctx.closePath();
-    ctx.globalAlpha = base * .1; ctx.fillStyle = o.col; ctx.fill();
-    ctx.globalAlpha = base * .85; ctx.strokeStyle = o.col; ctx.lineWidth = 1.25; ctx.stroke();
-    for (let k = 0; k < o.n; k++) dot(o.px[k], o.py[k], 2.5, o.col, base);
-  }
-  function draw() {
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    const { r0, r1, cols } = region;
-    for (const e of fx) {
-      if (e.t === 'drop' || e.t === 'snow') { // lit grid dots falling down a column, hopping row to row
-        const cl = shapes[0], start = Math.round((cl.cy - 13) / C) + 2, len = r1 - start; if (len < 2) continue;
-        const pos = ((time / e.speed + e.ph) % 1) * (len + 2), row = Math.floor(pos), frac = pos - row;
-        const col = e.c + (e.t === 'snow' ? (Math.floor(pos / 2) % 2 ? 1 : 0) : 0);
-        for (let k = 0; k < 3; k++) { const rr = row - k; if (rr < 0 || rr > len) continue;
-          const a = (k === 0 ? Math.min(1, frac * 3) : 1) * (1 - k / 3) * (rr > len - 1 ? 1 - frac : 1);
-          dot(G(col), G(start + rr), e.t === 'snow' ? 3 : 2.6 + (k === 0 ? .6 : 0), e.t === 'snow' ? INK() : GREEN(), a * (e.t === 'snow' ? .55 : .8)); }
-      }
-      if (e.t === 'ripple') { // dots light gold as a ring expands from the sun, like the header's heartbeat
-        const u = (time % e.every) / e.every, rad = 1.5 + u * 6, fade = 1 - u;
-        for (let r = r0; r <= r1; r++) for (let c = 0; c <= cols; c++) { const d = Math.hypot(c - e.c, r - e.r), w = 1 - Math.abs(d - rad) / .7;
-          if (w > 0 && d > shapes[0].rx + .4) dot(G(c), G(r), 1.5 + 1.5 * w, GOLD, w * fade * .7); }
-      }
-      if (e.t === 'bolt') { const u = time % e.every; if (u < .6) {
-        const top = Math.round((shapes[0].cy - 13) / C) + 2, pts = [[0, 0], [-1, 1], [1, 2], [0, 3], [1, 4]].map(([dc, dr]) => [G(e.c + dc), G(Math.min(r1, top + dr))]);
-        const a = u < .08 ? 1 : u < .14 ? .25 : u < .22 ? .95 : Math.max(0, .95 - (u - .22) * 2.5);
-        ctx.globalAlpha = a; ctx.strokeStyle = GOLD; ctx.lineWidth = 2.25; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-        ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
-        pts.forEach(p => dot(p[0], p[1], 3, GOLD, a)); } }
-    }
-    if (touch.str > .01) { // lens: grid dots swell around the finger
-      const ci = Math.round((touch.x - 13) / C), cj = Math.round((touch.y - 13) / C), span = Math.ceil(RAD / C);
-      for (let j = cj - span; j <= cj + span; j++) for (let i = ci - span; i <= ci + span; i++) { if (i < 0 || j < 0) continue;
-        const d = Math.hypot(G(i) - touch.x, G(j) - touch.y), w = 1 - d / RAD; if (w > 0) dot(G(i), G(j), 1.2 + 2.4 * w * w, INK(), .45 * w * touch.str); }
-    }
-    for (const tp of taps) { // tap: a ring of gold dots ripples out from the touch point
-      const u = tp.t / 1.1, rad = 10 + u * 170, ci = Math.round((tp.x - 13) / C), cj = Math.round((tp.y - 13) / C), span = Math.ceil(rad / C) + 1;
-      for (let j = cj - span; j <= cj + span; j++) for (let i = ci - span; i <= ci + span; i++) { if (i < 0 || j < 0) continue;
-        const w = 1 - Math.abs(Math.hypot(G(i) - tp.x, G(j) - tp.y) - rad) / 18; if (w > 0) dot(G(i), G(j), 1.5 + 2 * w, GOLD, w * (1 - u) * .85); }
-    }
-    for (const o of shapes) drawShape(o);
-    for (const e of fx) if (e.t === 'signal') { // dashed link between the nearest corners, a pulse travels out and back
-      const u = (time % e.every) / e.every; if (u > .5) continue; const v = u / .5;
-      let best = 1e9, A, B; for (let i = 0; i < e.a.n; i++) for (let j = 0; j < e.b.n; j++) { const d = Math.hypot(e.a.px[i] - e.b.px[j], e.a.py[i] - e.b.py[j]); if (d < best) { best = d; A = [e.a.px[i], e.a.py[i]]; B = [e.b.px[j], e.b.py[j]]; } }
-      const vis = Math.sin(v * Math.PI); ctx.globalAlpha = vis * .55; ctx.strokeStyle = INK(); ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
-      ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.setLineDash([]);
-      const q = v < .5 ? v * 2 : 2 - v * 2; dot(A[0] + (B[0] - A[0]) * q, A[1] + (B[1] - A[1]) * q, 3.5, GOLD, Math.min(1, vis * 1.6));
-    }
-    ctx.globalAlpha = 1;
-  }
-  function loop() { cancelAnimationFrame(raf); const tick = now => { const dt = Math.min(.05, (now - last) / 1000); last = now;
-    if (current === 'today' && document.visibilityState === 'visible') { step(dt); draw(); } raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); }
-  addEventListener('resize', () => { if (sky) build(sky); });
-  const pg = cv.parentElement;
-  const at = e => { const r = pg.getBoundingClientRect(); touch.x = e.clientX - r.left; touch.y = e.clientY - r.top + pg.scrollTop; };
-  pg.addEventListener('pointerdown', e => { if (!sky) return; at(e); touch.active = true; taps.push({ x: touch.x, y: touch.y, t: 0 }); if (taps.length > 4) taps.shift(); }, { passive: true });
-  pg.addEventListener('pointermove', e => { if (touch.active) at(e); }, { passive: true });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => pg.addEventListener(ev, () => { touch.active = false; }, { passive: true }));
-  return { build, rebuild() { if (lastKind != null) build(lastKind); } };
+  let wait = 0; addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (current === 'today' || at) build(sky); }, 120); });
+  return { build, rebuild() { build(sky); } };
 })();
+// Lock screen and the verse page's footer: the same current, kept quiet.
+const LK = halftoneKit($('lkart'), { host: $('lock'), flow: .7, on: () => !$('lock').hidden, box: () => [$('lock').clientWidth, $('lock').clientHeight], point: e => [e.clientX, e.clientY], rects: () => textRects($('lock'), $('lkart'), '.dia,h1,p,label,.err', 'input,.btn'), inks: () => ['#4C6B3F'], line: () => '#D9A72E' });
+const VF = halftoneKit($('vfart'), { host: $('vfoot'), flow: .7, on: () => current === 'verse', box: () => [$('vfoot').clientWidth, $('vfoot').clientHeight], point: e => { const r = $('vfoot').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, rects: () => textRects($('vfoot'), $('vfart'), 'h2,p,.sdg'), inks: () => ['#4C6B3F'], line: () => '#D9A72E' });
+addEventListener('resize', () => { if (!$('lock').hidden) LK.resize(); if (current === 'verse') VF.resize(); });
 $('summary').addEventListener('click', e => { const t = e.target.closest('[data-go]'); if (t) go(t.dataset.go); });
 
 // ---- Liquid Glass lens: one bubble that glides and stretches between tabs, and follows your finger.
@@ -837,7 +918,7 @@ async function go(k, opts = {}) {
   const prev = current; current = k;
   ORDER.forEach(x => btn(x).setAttribute('aria-current', x === k));
   $('dock').classList.toggle('away', k === 'verse'); $('homebtn').classList.toggle('on', k === 'verse');
-  if (k === 'verse') { renderVerse(); VG.start(); } else VG.stop();
+  if (k === 'verse') { renderVerse(); VG.start(); requestAnimationFrame(() => VF.start()); } else { VG.stop(); VF.stop(); }
   setMini(false); placeLens(!!prev && !opts.instant);
   if (k === 'today') await renderToday(); else if (k !== 'verse') await renderBrief(k);
   if (k === 'today' || k === 'verse') RV.play(page(k)); else { const f = page(k).querySelector('iframe'); if (f && f.contentWindow) f.contentWindow.postMessage({ reveal: 1 }, '*'); }
@@ -860,8 +941,8 @@ addEventListener('hashchange', () => go(location.hash.slice(1)));
 
 // ---- Start, unlock
 async function start() {
-  if (!pass) { $('lock').hidden = false; $('pass').focus(); return; }
-  $('lock').hidden = true;
+  if (!pass) { $('lock').hidden = false; LK.start(); $('pass').focus(); return; }
+  $('lock').hidden = true; LK.stop();
   await loadAll();
   go((location.hash || '#today').slice(1), { instant: true });
   KINDS.forEach(k => renderBrief(k)); // warm the other pages so switching is instant
